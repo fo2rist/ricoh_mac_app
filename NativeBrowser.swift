@@ -238,12 +238,13 @@ final class GalleryItemResponder: GalleryKeyResponder {
     var interact: (Bool, NSEvent.ModifierFlags) -> Void = { _, _ in }
     let previewButton = GalleryButton()
     let checkbox = GalleryButton(checkboxWithTitle: "", target: nil, action: nil)
+    let importStatus = NSImageView()
     var list = false
     override var ownsKeyboard: Bool {
         super.ownsKeyboard || window?.firstResponder === previewButton || window?.firstResponder === checkbox
     }
     override var isFlipped: Bool { true }
-    override func accessibilityChildren() -> [Any]? { [previewButton, checkbox] }
+    override func accessibilityChildren() -> [Any]? { [previewButton, checkbox, importStatus] }
     override init(frame: NSRect) {
         super.init(frame: frame)
         previewButton.drawsContent = false
@@ -251,16 +252,40 @@ final class GalleryItemResponder: GalleryKeyResponder {
         checkbox.target = self; checkbox.action = #selector(checkboxAction)
         previewButton.click = { [weak self] flags in self?.dispatch(checkbox: false, flags: flags) }
         checkbox.click = { [weak self] flags in self?.dispatch(checkbox: true, flags: flags) }
-        addSubview(previewButton); addSubview(checkbox)
+        addSubview(previewButton); addSubview(checkbox); addSubview(importStatus)
+        importStatus.imageScaling = .scaleProportionallyDown
+        importStatus.setAccessibilityElement(true)
+        importStatus.setAccessibilityRole(.image)
         setAccessibilityElement(true)
         setAccessibilityRole(.group)
+        addTrackingArea(NSTrackingArea(rect: .zero,
+            options: [.mouseEnteredAndExited, .mouseMoved, .activeInActiveApp, .inVisibleRect],
+            owner: self, userInfo: nil))
     }
     required init?(coder: NSCoder) { fatalError("init(coder:) has not been implemented") }
+    // One tooltip owner, with two logical regions: the icon and everything outside the image.
+    private func updateToolTip(at point: NSPoint) {
+        let image = list ? NSRect(x: 37, y: 7, width: 80, height: 54)
+                         : NSRect(x: 7, y: 7, width: max(0, bounds.width - 14), height: 110)
+        let hint: String?
+        if !bounds.contains(point) || image.contains(point) { hint = nil }
+        else if importStatus.frame.contains(point) { hint = importStatus.accessibilityHelp() }
+        else { hint = photo?.path }
+        if toolTip != hint { toolTip = hint }
+    }
+    override func mouseEntered(with event: NSEvent) { mouseMoved(with: event) }
+    override func mouseMoved(with event: NSEvent) {
+        updateToolTip(at: convert(event.locationInWindow, from: nil))
+    }
+    override func mouseExited(with event: NSEvent) { toolTip = nil }
     override func layout() {
         super.layout()
         previewButton.frame = bounds
+        importStatus.frame = NSRect(x: bounds.width - 27, y: list ? (bounds.height - 20) / 2 : bounds.height - 27,
+                                    width: 20, height: 20)
         checkbox.frame = NSRect(x: list ? 8 : 7, y: list ? (bounds.height - 20) / 2 : bounds.height - 27,
                                 width: 20, height: 20)
+        if let window { updateToolTip(at: convert(window.mouseLocationOutsideOfEventStream, from: nil)) }
     }
     override func hitTest(_ point: NSPoint) -> NSView? {
         // Leave the image's existing secondary-click Retry menu reachable.
@@ -328,6 +353,14 @@ struct GalleryItemInput: NSViewRepresentable {
         view.checkbox.state = model.selected.contains(photo) ? .on : .off
         view.checkbox.spokenLabel = "Select " + photo.file
         view.previewButton.spokenLabel = "Preview " + photo.file
+        let hint = model.importStatusHint(photo)
+        view.importStatus.image = NSImage(systemSymbolName: model.isImported(photo) ? "externaldrive" : "camera",
+                                          accessibilityDescription: hint)
+        view.importStatus.contentTintColor = model.isImported(photo)
+            ? NSColor(srgbRed: 0.48, green: 0.67, blue: 0.51, alpha: 1)
+            : NSColor.secondaryLabelColor.withAlphaComponent(0.55)
+        view.importStatus.setAccessibilityLabel(hint)
+        view.importStatus.setAccessibilityHelp(hint)
         view.setAccessibilityLabel(photo.file + " · " + photo.dir)
         view.setAccessibilitySelected(model.selected.contains(photo))
         view.setAccessibilityValue(model.active == photo ? "Active photo" : "")
@@ -479,7 +512,6 @@ struct NativeBrowserView: View {
             photoContent(photo).accessibilityHidden(true)
             GalleryItemInput(photo: photo, model: model, focus: galleryFocus, columns: columns)
         }
-            .help(photo.path)
             .background(model.selected.contains(photo) ? Color.accentColor.opacity(0.2) : Color.primary.opacity(0.03))
             .cornerRadius(6)
             .overlay(RoundedRectangle(cornerRadius: 6).stroke(model.selected.contains(photo) ? Color.accentColor : Color.clear, lineWidth: 1).allowsHitTesting(false))
@@ -497,7 +529,7 @@ struct NativeBrowserView: View {
                         Text(photo.dir).font(.caption).foregroundStyle(.secondary)
                     }
                     Spacer(minLength: 0)
-                }.padding(7).frame(height: 68)
+                }.padding(.trailing, 24).padding(7).frame(height: 68)
             } else {
                 VStack(alignment: .leading, spacing: 6) {
                     thumbnail(photo).frame(height: 110).clipped()
@@ -506,6 +538,7 @@ struct NativeBrowserView: View {
                         Color.clear.frame(width: 20, height: 20)
                         Text(photo.dir).font(.caption2).foregroundStyle(.secondary).lineLimit(1)
                         Spacer(minLength: 0)
+                        Color.clear.frame(width: 20, height: 20)
                     }
                 }.padding(7)
             }

@@ -45,6 +45,13 @@ Binary lands in `build/GRBrowser`.
 4. Browse the grid or list, click a photo to preview, and use checkboxes to select photos.
 5. Use **Select all**, **Clear selection** (the circled ×), or **Download**. Batches follow displayed order.
 
+Photos already present anywhere inside the Settings download folder show a muted
+green hard disk; camera-only photos show a faded gray camera outline. Both expose
+a status hint. Matching uses filename and file size when available, otherwise the
+filename. The folder is indexed in the background after library loads, folder
+changes, and exports. Status is informational: every photo remains selectable and
+downloadable. Photos inside ZIP archives must be extracted to be detected.
+
 Preview provides previous/next and **Download original**. Left/Right and Escape work
 when preview owns keyboard focus; click its image to return keyboard focus there.
 Closing preview returns focus to the active gallery photo. Browsing and selection
@@ -159,7 +166,7 @@ The runner compiles ordinary application sources with callable test suites and a
 explicit `tests/main.swift` driver. Tests use local HTTP fixtures, isolated preferences,
 fake radios/clocks, generated image fixtures, and real AppKit/SwiftUI hosts. They do
 not connect or wake a physical camera. Focused native checks are available with
-`GRBROWSER_TEST_SUITE=browser`, `settings`, or `images` before the same command.
+`GRBROWSER_TEST_SUITE=browser`, `settings`, `images`, or `imports` before the same command.
 The runner needs localhost socket and macOS UI access; sandboxed builds may also
 need permission to launch the SwiftUI compiler macro plugin and `iconutil`.
 

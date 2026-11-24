@@ -16,6 +16,11 @@ final class BrowserModel: ObservableObject {
     @Published private(set) var progress: DownloadEvent?
     @Published var status = "Connect to your camera to browse photos."
     @Published var target: ConnectionTarget = .currentWiFi
+    @Published private(set) var importedFiles = ImportedPhotoIndex()
+    private let importIndexQueue = DispatchQueue(label: "GRBrowser.import-index", qos: .utility)
+    private var importIndexCancellation: Progress?
+    private var importIndexRevision = 0
+    private var indexedFolder: URL?
     private var librarySession: String?
     private var targetInitialized = false
     private var selectionRevision = 0
@@ -56,8 +61,10 @@ final class BrowserModel: ObservableObject {
         case .bluetooth(let id): return settings.cameras.first { $0.id == id }.map(cameraLabel) ?? "Remembered camera"
         }
     }
-    func refresh() {
+    func refresh(refreshImportedFiles: Bool = false) {
         settings = connection.settingsSnapshot()
+        let folder = connection.preferences.folder()
+        if folder != indexedFolder || refreshImportedFiles { refreshImportStatus(folder: folder) }
         if settings.selectionRevision != selectionRevision, case .bluetooth = target,
            settings.preferredTarget != target { target = settings.preferredTarget }
         selectionRevision = settings.selectionRevision
@@ -70,6 +77,26 @@ final class BrowserModel: ObservableObject {
         }
         if settings.lifecycle.busy, librarySession != nil { clearLibrary() }
         onSettingsChanged?()
+    }
+    private func refreshImportStatus(folder: URL?) {
+        importIndexCancellation?.cancel()
+        importIndexRevision += 1
+        let revision = importIndexRevision
+        if folder != indexedFolder { importedFiles = ImportedPhotoIndex() }
+        indexedFolder = folder
+        let cancellation = Progress(totalUnitCount: 1)
+        importIndexCancellation = cancellation
+        importIndexQueue.async { [weak self] in
+            let index = ImportedPhotoIndex.scan(folder: folder, cancellation: cancellation)
+            DispatchQueue.main.async { [weak self] in
+                guard let self, self.importIndexRevision == revision, !cancellation.isCancelled else { return }
+                self.importedFiles = index
+            }
+        }
+    }
+    func isImported(_ photo: CameraPhoto) -> Bool { importedFiles.contains(photo) }
+    func importStatusHint(_ photo: CameraPhoto) -> String {
+        isImported(photo) ? "Already downloaded" : "On camera only"
     }
     func selectTarget(_ value: ConnectionTarget) {
         guard targetsEnabled, connection.selectTarget(value) else { return }
@@ -102,12 +129,16 @@ final class BrowserModel: ObservableObject {
         case .disconnected: clearLibrary()
         default: break
         }
-        refresh()
+        refresh(refreshImportedFiles: event.phase == .completed)
     }
     func receive(_ event: DownloadEvent) {
         guard event.id == download.lastEvent?.id else { return }
         progress = event.phase.terminal ? nil : event
-        if event.phase.terminal { status = event.message ?? event.phase.label }
+        if event.phase.terminal {
+            status = event.message ?? event.phase.label
+            // Failed or cancelled separate-file batches may have published some files.
+            refresh(refreshImportedFiles: true)
+        }
         // Admission is owned by DownloadService, including the picker interval.
         objectWillChange.send()
     }

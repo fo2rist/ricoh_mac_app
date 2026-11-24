@@ -2,11 +2,13 @@ import Cocoa
 
 @MainActor func runChecks() {
     switch ProcessInfo.processInfo.environment["GRBROWSER_TEST_SUITE"] {
+    case "imports": runImportedPhotoTests()
     case "settings": runSettingsTests()
     case "images": runImageLoaderTests()
     case "selection": runSelectionTests(); runNativeSelectionTests()
     case "browser": runSelectionTests(); runNativeSelectionTests(); runNativeBrowserTests(); runNativeAdmissionTests()
     default:
+        runImportedPhotoTests()
         runSelectionTests()
         runNativeSelectionTests()
         runNativeBrowserTests()

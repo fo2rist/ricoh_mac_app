@@ -1,8 +1,13 @@
 import Foundation
+import CoreFoundation
 
 struct CameraPhoto: Hashable, Identifiable {
     let dir: String
     let file: String
+    var size: Int64? = nil
+    // Metadata must not change selection, image cache, or gallery identity.
+    static func == (lhs: Self, rhs: Self) -> Bool { lhs.dir == rhs.dir && lhs.file == rhs.file }
+    func hash(into hasher: inout Hasher) { hasher.combine(dir); hasher.combine(file) }
     var id: Self { self }
     var path: String { [dir, file].filter { !$0.isEmpty }.joined(separator: "/") }
 }
@@ -93,7 +98,15 @@ final class HTTPCameraVerification: CameraVerification {
         func append(_ value: Any, directory: String) throws {
             let filename = value as? String ?? (value as? [String: Any])?["name"] as? String
             guard let filename = filename, !filename.isEmpty else { throw appError("Invalid camera photo list.") }
-            photos.append(CameraPhoto(dir: directory, file: filename))
+            let metadata = value as? [String: Any]
+            let rawSize = metadata?["size"] ?? metadata?["fileSize"]
+            let size: Int64?
+            if let number = rawSize as? NSNumber, CFGetTypeID(number) != CFBooleanGetTypeID() {
+                size = Int64(number.stringValue).flatMap { $0 >= 0 ? $0 : nil }
+            } else if let text = rawSize as? String {
+                size = Int64(text).flatMap { $0 >= 0 ? $0 : nil }
+            } else { size = nil }
+            photos.append(CameraPhoto(dir: directory, file: filename, size: size))
         }
         if let dictionary = json as? [String: Any], let dirs = dictionary["dirs"] as? [[String: Any]] {
             for dir in dirs {
@@ -107,7 +120,9 @@ final class HTTPCameraVerification: CameraVerification {
                 guard let name = item["name"] as? String ?? item["file"] as? String else {
                     throw appError("Invalid camera photo list.")
                 }
-                try append(name, directory: item["dir"] as? String ?? item["directory"] as? String ?? "")
+                var metadata = item
+                metadata["name"] = name
+                try append(metadata, directory: item["dir"] as? String ?? item["directory"] as? String ?? "")
             }
         } else { throw appError("Invalid camera photo list.") }
         return photos.sorted { $0.file > $1.file }
