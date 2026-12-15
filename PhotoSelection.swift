@@ -30,11 +30,11 @@ struct PhotoSelection {
         selected = (baseline ?? []).intersection(photos).union(photos[min(start, end)...max(start, end)])
         active = endpoint
     }
-    mutating func move(_ direction: GalleryDirection, in photos: [CameraPhoto], columns: Int, list: Bool) {
+    mutating func move(_ direction: GalleryDirection, in photos: [CameraPhoto], columns: Int, list: Bool, extending: Bool = true) {
         guard !photos.isEmpty else { return }
         guard let active = active, let index = photos.firstIndex(of: active) else {
             anchor = nil; baseline = nil
-            range(to: photos[0], in: photos)
+            if extending { range(to: photos[0], in: photos) } else { origin(photos[0]) }
             return
         }
         let stride = max(1, columns)
@@ -49,7 +49,7 @@ struct PhotoSelection {
                 (index / stride == (photos.count - 1) / stride ? index : min(photos.count - 1, index + stride))
         }
         guard next != index else { return }
-        range(to: photos[next], in: photos)
+        if extending { range(to: photos[next], in: photos) } else { origin(photos[next]) }
     }
 }
 

@@ -6,6 +6,30 @@ import SwiftUI
 @MainActor
 final class NativeBrowserHostingView: NSHostingView<NativeBrowserView>, NSMenuItemValidation {
     private var model: BrowserModel?
+    private var keyboardMonitor: Any?
+    override func viewDidMoveToWindow() {
+        super.viewDidMoveToWindow()
+        if let keyboardMonitor { NSEvent.removeMonitor(keyboardMonitor) }
+        keyboardMonitor = nil
+        guard window != nil else { return }
+        keyboardMonitor = NSEvent.addLocalMonitorForEvents(matching: .keyDown) { [weak self] event in
+            guard let self, event.window === self.window, self.canSelectAll,
+                  !(self.window?.firstResponder is NSTextView),
+                  let model = self.model else { return event }
+            let modifiers = event.modifierFlags.intersection([.command, .option, .control, .shift])
+            if modifiers == .command, event.charactersIgnoringModifiers?.lowercased() == "a" {
+                model.selectAll()
+                return nil
+            }
+            if modifiers.isEmpty, let direction = GalleryDirection(keyCode: event.keyCode) {
+                model.moveSelection(direction, columns: GalleryMetrics.columns(width: self.bounds.width), extending: false)
+                return nil
+            }
+            return event
+        }
+    }
+    deinit { if let keyboardMonitor { NSEvent.removeMonitor(keyboardMonitor) } }
+
     convenience init(model: BrowserModel, images: CameraImageLoader, showSettings: @escaping () -> Void) {
         self.init(rootView: NativeBrowserView(model: model, images: images, showSettings: showSettings))
         self.model = model
@@ -490,7 +514,7 @@ struct NativeBrowserView: View {
                                 galleryFocus.navigate($0, model: model, columns: columns)
                             }.frame(width: 0, height: 0))
                             .onChange(of: model.active) { photo in
-                                if galleryFocus.ownsFocus, let photo = photo {
+                                if let photo = photo {
                                     proxy.scrollTo(photo)
                                     galleryFocus.restore(photo)
                                 }

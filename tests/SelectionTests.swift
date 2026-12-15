@@ -4,6 +4,12 @@ import SwiftUI
 @MainActor func runSelectionTests() {
     // Repeated basenames across a directory boundary must remain separate identities.
     let photos = (0..<8).map { CameraPhoto(dir: $0 < 4 ? "DCIM" : "OTHER", file: "\($0 % 4).JPG") }
+    var cursor = PhotoSelection()
+    cursor.move(.right, in: photos, columns: 3, list: false, extending: false)
+    check(cursor.active == photos[0] && cursor.selected.isEmpty, "Plain arrow initializes cursor without selecting")
+    cursor.toggle(photos[0])
+    cursor.move(.down, in: photos, columns: 3, list: false, extending: false)
+    check(cursor.active == photos[3] && cursor.selected == [photos[0]], "Plain arrow moves cursor while preserving selection")
     var selection = PhotoSelection()
     func expect(_ indices: [Int], _ message: String) {
         check(selection.selected == Set(indices.map { photos[$0] }), message)

@@ -164,8 +164,8 @@ final class BrowserModel: ObservableObject {
         selection.focus(photo)
     }
     func selectRange(to photo: CameraPhoto) { selection.range(to: photo, in: photos) }
-    func moveSelection(_ direction: GalleryDirection, columns: Int) {
-        selection.move(direction, in: photos, columns: columns, list: listView)
+    func moveSelection(_ direction: GalleryDirection, columns: Int, extending: Bool = true) {
+        selection.move(direction, in: photos, columns: columns, list: listView, extending: extending)
     }
     func openPreview(_ photo: CameraPhoto) {
         guard photos.contains(photo) else { return }
